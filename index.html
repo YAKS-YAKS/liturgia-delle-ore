@@ -1,0 +1,328 @@
+<title>Liturgia delle Ore / Liturgie des Heures</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#faf6ef; --card:#ffffff; --ink:#2a2320; --muted:#7a6f66;
+    --accent:#7a1f2b; --accent-soft:#f1e2df; --border:#e7ddd0;
+    --it-bg:#f7f2e9;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#1b1714; --card:#241f1b; --ink:#eee6dc; --muted:#a89c8f;
+      --accent:#e0a5ab; --accent-soft:#3a2429; --border:#3a322b; --it-bg:#221d19; }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;
+    line-height:1.55;
+  }
+  header{
+    padding:1.1rem 1rem 0.8rem; text-align:center;
+    border-bottom:1px solid var(--border);
+    position:sticky; top:0; background:var(--bg); z-index:5;
+  }
+  header h1{ margin:0 0 .15rem; font-size:1.3rem; letter-spacing:.02em; color:var(--accent); }
+  header .sub{ font-size:.85rem; color:var(--muted); }
+  .datebar{ display:flex; align-items:center; justify-content:center; gap:.5rem; margin:.6rem 0 .3rem; flex-wrap:wrap; }
+  .datebar button{
+    border:1px solid var(--border); background:var(--card); color:var(--ink);
+    border-radius:6px; padding:.3rem .6rem; cursor:pointer; font-size:.9rem;
+  }
+  .datebar input[type=date], .datebar select{
+    border:1px solid var(--border); background:var(--card); color:var(--ink);
+    border-radius:6px; padding:.3rem .5rem; font-size:.9rem; font-family:inherit;
+  }
+  .info{ font-size:.82rem; color:var(--muted); margin-top:.3rem; }
+  .info .fete{ color:var(--accent); font-weight:600; }
+  .tabs{
+    display:flex; overflow-x:auto; gap:.35rem; padding:.7rem 1rem;
+    border-bottom:1px solid var(--border); background:var(--bg);
+    position:sticky; top:96px; z-index:4;
+  }
+  .tabs button{
+    flex:0 0 auto; border:1px solid var(--border); background:var(--card);
+    color:var(--ink); border-radius:999px; padding:.4rem .9rem; cursor:pointer;
+    font-family:inherit; font-size:.85rem; white-space:nowrap;
+  }
+  .tabs button.active{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  main{ max-width:720px; margin:0 auto; padding:1rem 1rem 4rem; }
+  .status{ text-align:center; color:var(--muted); padding:2rem 0; font-style:italic; }
+  .section{
+    background:var(--card); border:1px solid var(--border); border-radius:10px;
+    margin-bottom:1rem; overflow:hidden;
+  }
+  .section h2{
+    margin:0; font-size:.78rem; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--accent); background:var(--accent-soft); padding:.5rem .9rem;
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+  }
+  .lang-block{ padding:.7rem .9rem; }
+  .lang-block.it{ background:var(--it-bg); border-top:1px dashed var(--border); }
+  .lang-tag{
+    font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
+    font-family:-apple-system,BlinkMacSystemFont,sans-serif; margin-bottom:.25rem; display:block;
+  }
+  .ref{ font-size:.78rem; color:var(--muted); font-style:italic; margin-bottom:.3rem; }
+  .titre{ font-weight:700; margin-bottom:.3rem; }
+  .txt p{ margin:0 0 .6rem; }
+  .txt{ white-space:pre-line; }
+  .verse_number{ font-size:.7em; vertical-align:super; color:var(--muted); margin-right:.1em; }
+  .it .txt{ color:var(--ink); opacity:.92; }
+  .pending{ color:var(--muted); font-style:italic; }
+  footer{ text-align:center; color:var(--muted); font-size:.78rem; padding:1rem; }
+  a{ color:var(--accent); }
+</style>
+
+<header>
+  <h1>Liturgia delle Ore &nbsp;·&nbsp; Liturgie des Heures</h1>
+  <div class="sub">Testo ufficiale in francese (fonte: AELF) con traduzione italiana automatica</div>
+  <div class="datebar">
+    <button id="prevDay">&larr;</button>
+    <input type="date" id="datePicker">
+    <button id="nextDay">&rarr;</button>
+    <select id="zonePicker">
+      <option value="france">Francia</option>
+      <option value="belgique">Belgio</option>
+      <option value="suisse">Svizzera</option>
+      <option value="luxembourg">Lussemburgo</option>
+      <option value="canada">Canada</option>
+      <option value="afrique">Africa</option>
+      <option value="romain">Calendario romano generale</option>
+    </select>
+  </div>
+  <div class="info" id="infoLine">&nbsp;</div>
+</header>
+
+<nav class="tabs" id="tabs"></nav>
+<main id="main"><div class="status">Caricamento… / Chargement…</div></main>
+<footer>
+  Dati liturgici in francese: <a href="https://www.aelf.org" target="_blank" rel="noopener">AELF</a> ·
+  Traduzione automatica: MyMemory · Uso personale e devozionale
+</footer>
+
+<script>
+const OFFICES = [
+  {key:'lectures',  fr:'Office des lectures', it:'Ufficio delle letture'},
+  {key:'laudes',    fr:'Laudes',              it:'Lodi mattutine'},
+  {key:'tierce',    fr:'Tierce',              it:'Ora Terza'},
+  {key:'sexte',     fr:'Sexte',               it:'Ora Sesta'},
+  {key:'none',      fr:'None',                it:'Ora Nona'},
+  {key:'vepres',    fr:'Vêpres',              it:'Vespri'},
+  {key:'complies',  fr:'Complies',            it:'Compieta'}
+];
+
+const LABELS = {
+  introduction:        {fr:'Introduction',              it:'Introduzione'},
+  antienne_invitatoire:{fr:'Antienne',                   it:'Antifona'},
+  psaume_invitatoire:  {fr:'Psaume invitatoire',         it:'Salmo invitatorio'},
+  hymne:               {fr:'Hymne',                      it:'Inno'},
+  antienne_1:          {fr:'Antienne',                   it:'Antifona'},
+  psaume_1:            {fr:'Psaume',                     it:'Salmo'},
+  antienne_2:          {fr:'Antienne',                   it:'Antifona'},
+  psaume_2:            {fr:'Psaume',                     it:'Salmo'},
+  antienne_3:          {fr:'Antienne',                   it:'Antifona'},
+  psaume_3:            {fr:'Psaume',                     it:'Salmo'},
+  verset_psaume:       {fr:'Verset',                     it:'Versetto'},
+  pericope:            {fr:'Lecture brève',              it:'Lettura breve'},
+  lecture:             {fr:'Lecture',                    it:'Lettura'},
+  texte_patristique:   {fr:'Texte patristique',          it:'Testo patristico'},
+  repons:              {fr:'Répons',                     it:'Responsorio'},
+  repons_lecture:      {fr:'Répons',                     it:'Responsorio'},
+  repons_patristique:  {fr:'Répons',                     it:'Responsorio'},
+  te_deum:             {fr:'Te Deum',                    it:'Te Deum'},
+  antienne_zacharie:   {fr:'Antienne au Benedictus',     it:'Antifona al Benedictus'},
+  cantique_zacharie:   {fr:'Cantique de Zacharie',       it:'Cantico di Zaccaria'},
+  antienne_magnificat: {fr:'Antienne au Magnificat',     it:'Antifona al Magnificat'},
+  cantique_mariale:    {fr:'Cantique de Marie',          it:'Cantico di Maria'},
+  antienne_symeon:     {fr:'Antienne au Nunc dimittis',  it:'Antifona al Nunc dimittis'},
+  cantique_symeon:     {fr:'Cantique de Syméon',         it:'Cantico di Simeone'},
+  intercession:        {fr:'Intercessions',              it:'Intercessioni'},
+  notre_pere:          {fr:'Notre Père',                 it:'Padre Nostro'},
+  oraison:             {fr:'Oraison',                    it:'Orazione'},
+  benediction:         {fr:'Bénédiction',                it:'Benedizione'},
+  hymne_mariale:       {fr:'Hymne mariale',              it:'Inno mariano'}
+};
+const SKIP_KEYS = ['titre_patristique']; // merged into texte_patristique
+
+let state = { date: new Date(), zone: 'france', office: 'laudes', data: null };
+
+function fmtDate(d){
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+
+function hash(str){
+  let h = 0;
+  for (let i=0;i<str.length;i++){ h = (Math.imul(31,h) + str.charCodeAt(i))|0; }
+  return 'h'+(h>>>0).toString(36);
+}
+
+function stripHtml(html){
+  if (!html) return '';
+  let s = String(html)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<p[^>]*>/gi, '');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = s;
+  return tmp.textContent.replace(/\n{3,}/g,'\n\n').trim();
+}
+
+async function translateChunk(chunk){
+  const key = 'trit:' + hash(chunk);
+  const cached = localStorage.getItem(key);
+  if (cached) return cached;
+  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(chunk) + '&langpair=fr|it';
+  const res = await fetch(url);
+  const json = await res.json();
+  const out = json && json.responseData && json.responseData.translatedText;
+  if (!out) throw new Error('no translation');
+  const tmp = document.createElement('div'); tmp.innerHTML = out;
+  const decoded = tmp.textContent;
+  localStorage.setItem(key, decoded);
+  return decoded;
+}
+
+async function translateText(plainText){
+  if (!plainText || !plainText.trim()) return '';
+  const lines = plainText.split('\n');
+  const chunks = [];
+  let cur = '';
+  for (const line of lines){
+    const candidate = cur ? cur + '\n' + line : line;
+    if (candidate.length > 450 && cur){ chunks.push(cur); cur = line; }
+    else cur = candidate;
+  }
+  if (cur) chunks.push(cur);
+  const out = [];
+  for (const c of chunks){
+    if (!c.trim()){ out.push(''); continue; }
+    try {
+      out.push(await translateChunk(c));
+      await new Promise(r => setTimeout(r, 120));
+    } catch(e){
+      out.push('⚠ traduzione non disponibile');
+    }
+  }
+  return out.join('\n');
+}
+
+function buildTabs(){
+  const nav = document.getElementById('tabs');
+  nav.innerHTML = '';
+  OFFICES.forEach(o => {
+    const b = document.createElement('button');
+    b.textContent = o.it + ' · ' + o.fr;
+    b.className = o.key === state.office ? 'active' : '';
+    b.onclick = () => { state.office = o.key; buildTabs(); loadOffice(); };
+    nav.appendChild(b);
+  });
+}
+
+function renderInfo(info){
+  if (!info) return;
+  const el = document.getElementById('infoLine');
+  const fete = info.fete ? `<span class="fete">${info.fete}</span> — ` : '';
+  el.innerHTML = `${fete}${info.jour || ''} · ${info.semaine || ''} (${info.temps_liturgique || ''})`;
+}
+
+async function loadOffice(){
+  const main = document.getElementById('main');
+  main.innerHTML = '<div class="status">Caricamento… / Chargement…</div>';
+  const dateStr = fmtDate(state.date);
+  document.getElementById('datePicker').value = dateStr;
+  try {
+    const res = await fetch(`https://api.aelf.org/v1/${state.office}/${dateStr}/${state.zone}`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    renderInfo(json.informations);
+    const officeData = json[state.office];
+    if (!officeData){ main.innerHTML = '<div class="status">Nessun dato per questo ufficio oggi.</div>'; return; }
+    renderOffice(officeData);
+  } catch(e){
+    main.innerHTML = `<div class="status">Errore di caricamento (AELF non raggiungibile).<br>${e.message}</div>`;
+  }
+}
+
+function renderOffice(officeData){
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+  const keys = Object.keys(officeData);
+  let pendingTitrePatristique = null;
+
+  keys.forEach(key => {
+    if (SKIP_KEYS.includes(key)){
+      pendingTitrePatristique = officeData[key];
+      return;
+    }
+    const raw = officeData[key];
+    if (raw === null || raw === undefined || raw === '') return;
+
+    let reference = null, titre = null, texteHtml = null;
+    if (typeof raw === 'string'){ texteHtml = raw; }
+    else { reference = raw.reference || null; titre = raw.titre || null; texteHtml = raw.texte || ''; }
+
+    if (key === 'texte_patristique' && pendingTitrePatristique){
+      titre = pendingTitrePatristique;
+      pendingTitrePatristique = null;
+    }
+
+    const label = LABELS[key] || {fr:key, it:key};
+    const card = document.createElement('div');
+    card.className = 'section';
+
+    const h2 = document.createElement('h2');
+    h2.textContent = label.it + ' — ' + label.fr;
+    card.appendChild(h2);
+
+    const frBlock = document.createElement('div');
+    frBlock.className = 'lang-block fr';
+    frBlock.innerHTML =
+      '<span class="lang-tag">Français</span>' +
+      (titre ? `<div class="titre">${titre}</div>` : '') +
+      (reference ? `<div class="ref">${reference}</div>` : '') +
+      `<div class="txt">${texteHtml}</div>`;
+    card.appendChild(frBlock);
+
+    const itBlock = document.createElement('div');
+    itBlock.className = 'lang-block it';
+    const itBody = document.createElement('div');
+    itBody.className = 'txt pending';
+    itBody.textContent = 'Traduzione in corso…';
+    itBlock.innerHTML = '<span class="lang-tag">Italiano (traduzione automatica)</span>';
+    itBlock.appendChild(itBody);
+    card.appendChild(itBlock);
+
+    main.appendChild(card);
+
+    const plain = stripHtml(texteHtml);
+    const titrePlain = titre ? stripHtml(titre) : '';
+    Promise.all([translateText(titrePlain), translateText(plain)]).then(([tTitre, tTxt]) => {
+      itBody.classList.remove('pending');
+      itBody.textContent = '';
+      if (tTitre){
+        const d = document.createElement('div');
+        d.className = 'titre';
+        d.textContent = tTitre;
+        itBody.appendChild(d);
+      }
+      const p = document.createElement('div');
+      p.textContent = tTxt;
+      itBody.appendChild(p);
+    });
+  });
+
+  if (!main.children.length){
+    main.innerHTML = '<div class="status">Nessun contenuto per questo ufficio.</div>';
+  }
+}
+
+document.getElementById('prevDay').onclick = () => { state.date.setDate(state.date.getDate()-1); loadOffice(); };
+document.getElementById('nextDay').onclick = () => { state.date.setDate(state.date.getDate()+1); loadOffice(); };
+document.getElementById('datePicker').onchange = (e) => { state.date = new Date(e.target.value + 'T00:00:00'); loadOffice(); };
+document.getElementById('zonePicker').onchange = (e) => { state.zone = e.target.value; loadOffice(); };
+
+buildTabs();
+loadOffice();
+</script>
