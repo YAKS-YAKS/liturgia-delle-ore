@@ -57,19 +57,17 @@
     color:var(--accent); background:var(--accent-soft); padding:.5rem .9rem;
     font-family:-apple-system,BlinkMacSystemFont,sans-serif;
   }
-  .lang-block{ padding:.7rem .9rem; }
-  .lang-block.it{ background:var(--it-bg); border-top:1px dashed var(--border); }
-  .lang-tag{
-    font-size:.68rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted);
-    font-family:-apple-system,BlinkMacSystemFont,sans-serif; margin-bottom:.25rem; display:block;
+  .lines{ padding:.75rem .9rem; }
+  .ref{ font-size:.78rem; color:var(--muted); font-style:italic; margin-bottom:.5rem; }
+  .line-pair{ margin-bottom:.55rem; }
+  .line-fr{ }
+  .line-it{
+    color:var(--accent); opacity:.85; font-style:italic; margin-top:.1rem;
+    padding-left:.6rem; border-left:2px solid var(--border);
   }
-  .ref{ font-size:.78rem; color:var(--muted); font-style:italic; margin-bottom:.3rem; }
-  .titre{ font-weight:700; margin-bottom:.3rem; }
-  .txt p{ margin:0 0 .6rem; }
-  .txt{ white-space:pre-line; }
-  .verse_number{ font-size:.7em; vertical-align:super; color:var(--muted); margin-right:.1em; }
-  .it .txt{ color:var(--ink); opacity:.92; }
-  .pending{ color:var(--muted); font-style:italic; }
+  .line-it.pending{ color:var(--muted); }
+  .gap{ height:.5rem; }
+  .titre-pair .line-fr, .titre-pair .line-it{ font-weight:700; }
   footer{ text-align:center; color:var(--muted); font-size:.78rem; padding:1rem; }
   a{ color:var(--accent); }
 </style>
@@ -158,54 +156,61 @@ function hash(str){
   return 'h'+(h>>>0).toString(36);
 }
 
-function stripHtml(html){
-  if (!html) return '';
+function toLines(html){
+  if (!html) return [];
   let s = String(html)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<p[^>]*>/gi, '');
   const tmp = document.createElement('div');
   tmp.innerHTML = s;
-  return tmp.textContent.replace(/\n{3,}/g,'\n\n').trim();
+  const text = tmp.textContent.replace(/\n{3,}/g, '\n\n').trim();
+  return text.split('\n').map(l => l.trim());
+}
+
+async function translateViaGoogle(text){
+  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=it&dt=t&q=' + encodeURIComponent(text);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('google http ' + res.status);
+  const json = await res.json();
+  if (!json || !json[0] || !json[0].length) throw new Error('google bad response');
+  return json[0].map(seg => seg[0]).join('');
+}
+
+async function translateViaMyMemory(text){
+  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(text) + '&langpair=fr|it';
+  const res = await fetch(url);
+  const json = await res.json();
+  if (!json || json.responseStatus != 200) throw new Error('mymemory unavailable');
+  const out = json.responseData && json.responseData.translatedText;
+  if (!out) throw new Error('mymemory no translation');
+  const tmp = document.createElement('div'); tmp.innerHTML = out;
+  return tmp.textContent;
 }
 
 async function translateChunk(chunk){
-  const key = 'trit:' + hash(chunk);
+  const key = 'trit2:' + hash(chunk);
   const cached = localStorage.getItem(key);
   if (cached) return cached;
-  const url = 'https://api.mymemory.translated.net/get?q=' + encodeURIComponent(chunk) + '&langpair=fr|it';
-  const res = await fetch(url);
-  const json = await res.json();
-  const out = json && json.responseData && json.responseData.translatedText;
-  if (!out) throw new Error('no translation');
-  const tmp = document.createElement('div'); tmp.innerHTML = out;
-  const decoded = tmp.textContent;
-  localStorage.setItem(key, decoded);
-  return decoded;
+  let result;
+  try {
+    result = await translateViaGoogle(chunk);
+  } catch(e){
+    result = await translateViaMyMemory(chunk);
+  }
+  localStorage.setItem(key, result);
+  return result;
 }
 
-async function translateText(plainText){
-  if (!plainText || !plainText.trim()) return '';
-  const lines = plainText.split('\n');
-  const chunks = [];
-  let cur = '';
-  for (const line of lines){
-    const candidate = cur ? cur + '\n' + line : line;
-    if (candidate.length > 450 && cur){ chunks.push(cur); cur = line; }
-    else cur = candidate;
+async function translateLine(line){
+  if (!line || !line.trim()) return '';
+  try {
+    const out = await translateChunk(line);
+    await new Promise(r => setTimeout(r, 120));
+    return out;
+  } catch(e){
+    return '⚠ traduzione non disponibile';
   }
-  if (cur) chunks.push(cur);
-  const out = [];
-  for (const c of chunks){
-    if (!c.trim()){ out.push(''); continue; }
-    try {
-      out.push(await translateChunk(c));
-      await new Promise(r => setTimeout(r, 120));
-    } catch(e){
-      out.push('⚠ traduzione non disponibile');
-    }
-  }
-  return out.join('\n');
 }
 
 function buildTabs(){
@@ -276,40 +281,47 @@ function renderOffice(officeData){
     h2.textContent = label.it + ' — ' + label.fr;
     card.appendChild(h2);
 
-    const frBlock = document.createElement('div');
-    frBlock.className = 'lang-block fr';
-    frBlock.innerHTML =
-      '<span class="lang-tag">Français</span>' +
-      (titre ? `<div class="titre">${titre}</div>` : '') +
-      (reference ? `<div class="ref">${reference}</div>` : '') +
-      `<div class="txt">${texteHtml}</div>`;
-    card.appendChild(frBlock);
-
-    const itBlock = document.createElement('div');
-    itBlock.className = 'lang-block it';
-    const itBody = document.createElement('div');
-    itBody.className = 'txt pending';
-    itBody.textContent = 'Traduzione in corso…';
-    itBlock.innerHTML = '<span class="lang-tag">Italiano (traduzione automatica)</span>';
-    itBlock.appendChild(itBody);
-    card.appendChild(itBlock);
-
+    const lines = document.createElement('div');
+    lines.className = 'lines';
+    if (reference){
+      const ref = document.createElement('div');
+      ref.className = 'ref';
+      ref.textContent = reference;
+      lines.appendChild(ref);
+    }
+    card.appendChild(lines);
     main.appendChild(card);
 
-    const plain = stripHtml(texteHtml);
-    const titrePlain = titre ? stripHtml(titre) : '';
-    Promise.all([translateText(titrePlain), translateText(plain)]).then(([tTitre, tTxt]) => {
-      itBody.classList.remove('pending');
-      itBody.textContent = '';
-      if (tTitre){
-        const d = document.createElement('div');
-        d.className = 'titre';
-        d.textContent = tTitre;
-        itBody.appendChild(d);
+    const allLines = [];
+    if (titre) allLines.push({ text: titre, isTitre: true });
+    for (const l of toLines(texteHtml)) allLines.push({ text: l, isTitre: false });
+
+    allLines.forEach(entry => {
+      if (!entry.text){
+        const gap = document.createElement('div');
+        gap.className = 'gap';
+        lines.appendChild(gap);
+        return;
       }
-      const p = document.createElement('div');
-      p.textContent = tTxt;
-      itBody.appendChild(p);
+      const pair = document.createElement('div');
+      pair.className = 'line-pair' + (entry.isTitre ? ' titre-pair' : '');
+
+      const fr = document.createElement('div');
+      fr.className = 'line-fr';
+      fr.textContent = entry.text;
+      pair.appendChild(fr);
+
+      const it = document.createElement('div');
+      it.className = 'line-it pending';
+      it.textContent = 'traduzione…';
+      pair.appendChild(it);
+
+      lines.appendChild(pair);
+
+      translateLine(entry.text).then(translated => {
+        it.classList.remove('pending');
+        it.textContent = translated;
+      });
     });
   });
 
